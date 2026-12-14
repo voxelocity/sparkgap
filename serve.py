@@ -255,6 +255,11 @@ def mc_account(action, data):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # explicit types: Windows can map .js to text/plain, which browsers refuse for module workers
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
+                      '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm',
+                      '.onnx': 'application/octet-stream', '.json': 'application/json'}
+
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store')
         super().end_headers()

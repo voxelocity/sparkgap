@@ -337,7 +337,7 @@
         let t = Math.max(now + 150, this.chatFree || 0);
         band.station('vail', this.s.tone, 1);
         const from = m.from, startIn = t - now;
-        setTimeout(() => this.app.sys('CHATROOM: FROM ' + from), Math.max(0, startIn - 100));
+        setTimeout(() => this.app.chatFrom && this.app.chatFrom(from), Math.max(0, startIn - 100));
         m.dur.forEach((d, i) => {
           if (i % 2 === 0) {
             band.key('vail', true, t); band.key('vail', false, t + d);
@@ -354,6 +354,8 @@
       band.station('vail', this.s.tone, 1);
       // still late (a very slow link): play it now rather than not at all
       let t = Math.max(at(this.chatDelay), now + 40);
+      const from = m.from || 'SOMEONE';
+      setTimeout(() => this.app.chatFrom && this.app.chatFrom(from), Math.max(0, t - now - 30));
       m.dur.forEach((d, i) => {
         if (i % 2 === 0 && d > 0) {
           band.key('vail', true, t); band.key('vail', false, t + d);

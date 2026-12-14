@@ -9,6 +9,22 @@ Type text and it is sent as morse (**AUTO TRANSLATE**), or hold the left mouse b
 
 Version: 1.0.0
 
+## Install on a Raspberry Pi
+
+Open a terminal on the Pi (Raspberry Pi OS with the desktop) and type:
+
+```
+curl -fsSL https://raw.githubusercontent.com/voxelocity/sparkgap/main/install.sh | bash
+```
+
+It does all of this:
+- installs what's missing (Python 3, git and Chromium);
+- puts SPARKGAP in `~/sparkgap`;
+- adds a SPARKGAP icon to the menu and the desktop;
+- asks whether to start SPARKGAP full screen every time the Pi boots.
+
+Start it from the icon, or with `~/sparkgap/pi/sparkgap.sh` (add `--window` for a normal window). `Alt+F4` leaves it. To update, type the same command again. To remove it, run `~/sparkgap/pi/uninstall.sh`. It also works on other Debian or Ubuntu desktops.
+
 ## Run it
 
 The app is plain web files in `web/`, served by `serve.py` (Python, no extra packages). On the Pi or on a PC:
@@ -17,7 +33,9 @@ The app is plain web files in `web/`, served by `serve.py` (Python, no extra pac
 python3 serve.py 8073
 ```
 
-On Windows, `start-windows.cmd` does this and opens the terminal for you. Any other web server also works, except for CHATROOM mode, which needs `serve.py` (see below).
+The only thing you need is **Python 3** (no extra packages) and **Chrome or Edge**. On Windows, double-click `start-windows.cmd`. It finds Python, starts the server and opens the terminal in an app window. If Python is missing, it offers to install it with winget. Any other web server also works, except for CHATROOM mode and morsechat log-in, which need `serve.py` (see below).
+
+If it won't connect on Windows: install Python from python.org with "Add python.exe to PATH" ticked, then run `start-windows.cmd` again. If Windows Firewall asks, allow it; the server only listens on this PC.
 
 Then open:
 
@@ -42,7 +60,7 @@ On older Pi OS releases the command is `chromium-browser`. Press `Alt+F4` to lea
 | Menu | Left click | Choose an item; on a setting, start editing it (scroll to change, click again to finish) |
 | Menu | Right click | Go to the console |
 | Console (AUTO) | Typing | Sends what you type |
-| Console (AUTO) | Wheel + left click | Pick letters with only a mouse |
+| Console | Scroll wheel, `PageUp` / `PageDown` | Scroll back through the traffic log |
 | Console (AUTO) | `Backspace` / `Delete` | Remove an unsent letter / stop sending |
 | Console (MANUAL) | Hold left mouse or `Space` | Morse key: short press = dit, long press = dah |
 | Console | `Tab` or middle click | Switch between AUTO and MANUAL |
@@ -54,6 +72,31 @@ On older Pi OS releases the command is `chromium-browser`. Press `Alt+F4` to lea
 Prosigns: type `<SK>`, `<AR>`, `<KN>`, `<BT>`.
 
 **TEXT SIZE** in the menu sets how big the letters are. LARGE (the default) is an 80-column terminal; pick HUGE for a 7" screen.
+
+**THEME** picks the look:
+
+- **GREEN / AMBER / CYAN / RED**: the terminal as a dark CRT phosphor screen.
+- **AERO**: the same terminal recoloured in light mode, dark blue ink on a pale sky-blue screen with green highlights.
+- **GLASS BLUE / GLASS GREEN / GLASS PINK**: a separate cyberdeck interface instead of the terminal. It is bold and glossy: a white-to-colour gradient with dark text and glowing accent buttons in blue, green or pink, big type, and is built to be run with just a rotary encoder.
+  - **Top bar**: the logo, where you are (link, room, people online), the RX tone and speed, a signal meter, RX/TX lights and the clock.
+  - **Home screen**: the waterfall (sideways: time runs left to right, newest on the right, so morse reads like text; frequency runs up the side), the traffic log (names in tags, your lines in amber), the line you are writing or sending, and a row of big soft keys along the bottom: MESSAGE (or KEY in key mode), STOP, SEND BY, SPEED, TONE, VOLUME, the chat ROOM (or TUNE / NEXT / SCAN on the Web SDR), LOG and MENU.
+  - **MENU**: every setting from the terminal menu as one big list, with each value on the right. The highlighted row shows what it does. The morse code chart is at the top.
+  - **GRID BACKGROUND** (in MENU > LOOK): a grid of pale tiles in the theme colour behind the chat log. REACTIVE (the default) lights the tiles up with the sound: each column of tiles is a slice of the 200-1400 Hz band, so a keyed signal throws up a bar of tiles. CALM only drifts slowly. OFF is plain white.
+  - **GLASS CRT** (in MENU > LOOK): an optional old-TV layer over the glass screen. LIGHT adds scanlines, a slow rolling bar and curved dark corners; HEAVY adds an RGB pixel mask, flicker and colour fringes on the text. It is off by default.
+
+  **With the knob** (the browser sees it as a scroll wheel and a click):
+  - **Turn** moves the highlight.
+  - **Press** chooses it.
+  - **Values** (speed, tone, a setting): press to start editing (the value shows ◀ ▶ and pulses), turn to change it, then press again to finish. The theme and chat room only switch when you press, so you can turn through them freely.
+  - **MESSAGE** (WRITE), or a text setting like your callsign, opens a typing line: type on the keyboard plugged into the Pi, then press Enter or the knob to send (or save). Esc or right click cancels.
+  - **KEY**: hold the knob down to key morse.
+  - **Shutdown** asks for a second press.
+  - **Right click** (or Esc) goes back: it closes the typing line, cancels an edit, or leaves the menu.
+  - The bar at the bottom always says what turning and pressing will do.
+
+  A keyboard works too: just type and press Enter to send. The arrow keys move, Tab switches type/key, Space keys in key mode, and Delete stops sending. A mouse or touch screen can tap things directly. To get the terminal back, pick a terminal theme in MENU > LOOK. Font credits are in `web/fonts/CREDITS.md`.
+
+The console has three parts: the **waterfall** at the top (its title shows the frequency you are hearing, their speed and the signal strength), the **decoded traffic** log, and the **transmit** box at the bottom.
 
 ## The virtual band (practice, no radio needed)
 
@@ -103,7 +146,7 @@ Tips: 40 m is busy day and night, 80 m is busy at night and 20 m in daytime. Be 
 **LINK MODE = CHATROOM** puts you in a public morse chatroom on the [Vail repeater](https://vailmorse.com/), which people around the world use with real morse keys. It is like being on the air, but over the internet, so no licence or radio is needed.
 
 - What you send goes out live, beat by beat, with your own rhythm: typed text in AUTO, or your own keying in MANUAL (hold the left mouse button or `Space`).
-- Everyone else's beeps play through your speakers as clean tones, and the decoder writes them in the traffic log. The decoder uses the exact beep timings from the network rather than listening to the audio, so it copies cleanly.
+- Everyone else's beeps play through your speakers as clean tones, and the decoder writes them in the traffic log with the sender's name in front, like `ALICE (W1AW): HELLO`. Your own lines start with your callsign (or `YOU`). The decoder uses the exact beep timings from the network rather than listening to the audio, so it copies cleanly.
 - **CHAT ROOM** picks the room: `GENERAL` (the busy one), `CHANNEL 1` to `CHANNEL 6`, or `SPARKGAP`, a quiet room for your own devices (your PC and cyberdeck can talk to each other there). `SPARKGAP` is kept off the public room list.
   `PRO 1` to `PRO 3` are morsechat's rooms for logged-in users.
 - **CHAT SERVER** picks where you chat. They are separate, so people on one cannot hear people on another: use the same one as the person you want to talk to.
@@ -126,9 +169,25 @@ Strangers hear everything you send, so treat it like the air: send at a speed yo
 
 How it connects: Vail only lets web pages from its own site connect to it, so `serve.py` relays the chatroom. The page talks to `serve.py` and `serve.py` talks to Vail, the way a desktop app would. The relay only ever connects to `vailmorse.com`, `vail.woozle.org` or `morse.halb.it`, and only for the SPARKGAP page. If you open SPARKGAP from a different web server, the log says to start it with `serve.py`. Other people's beeps play about 1.5 s late; this keeps their timing exact over the internet, and the delay grows a little if your connection is slow.
 
+## Morse under the text
+
+With **MORSE UNDER TEXT** on (MENU > LOOK, on by default, every theme) each letter in the traffic log sits over its own dots and dashes, so you can see exactly what was keyed, sent or received. Turn it OFF for plain text.
+
 ## Decoder
 
-The decoder (`web/beam.js`) is the one from morsechat / morse.halb.it. It never assumes a speed: it keeps about 35 competing readings of what it has heard, each with its own guess of the dot, dash and gap lengths, and only prints a letter once the likely readings agree on it. This copes with slow, uneven straight-key sending and with changes of speed. Once in a while it changes its mind about the first letters of a message (`EEE` first read as `S`); the log then replaces them. A long pause (3 s or more) starts afresh, since the next sender may be someone else.
+**Open radio (virtual band, Web SDR, a real rig): DeepCW.** With RX DECODER set to DEEPCW (the default), received audio goes to [DeepCW](https://github.com/e04/deepcw-engine), a neural-network CW decoder. It runs in the browser (ONNX Runtime Web, in a background worker), so it works offline on the Pi.
+
+To tell stations apart, it uses pitch detection:
+- It watches 300 to 1400 Hz for tones that are being **keyed** (on and off), not steady carriers or noise.
+- Each keyed pitch is treated as a separate station and gets a letter.
+- Every station has its own decoder that only listens to the 25 Hz around its pitch.
+- The log shows who sent what, like `A 690HZ: CQ CQ DE ...` and `B 940HZ: TEST ...`, even when they send at the same time.
+- A station that comes back on the same pitch within 10 minutes keeps its letter.
+- The letters also mark each station's pitch on the waterfall.
+
+Two stations on exactly the same pitch can't be split this way and show as one. If it runs slowly on an older Pi, the log says so; set RX DECODER to CLASSIC to use the lighter decoder below. The chatroom always uses the classic decoder with exact network timings.
+
+**Classic decoder.** The classic decoder (`web/beam.js`) is the one from morsechat / morse.halb.it. It never assumes a speed: it keeps about 35 competing readings of what it has heard, each with its own guess of the dot, dash and gap lengths, and only prints a letter once the likely readings agree on it. This copes with slow, uneven straight-key sending and with changes of speed. Once in a while it changes its mind about the first letters of a message (`EEE` first read as `S`); the log then replaces them. A long pause (3 s or more) starts afresh, since the next sender may be someone else.
 
 ## Real radio
 
@@ -154,7 +213,8 @@ Other protections:
 
 ## Files
 
-- `web/`: the app (`app.js` screens and menu, `audio.js` tone and decoder, `link.js` radio, serial and virtual band, `websdr.js` KiwiSDR web receiver, `scan.js` band scanner, `vail.js` chatroom, `morse.js` code table and decoder front end, `beam.js` the decoder (see below), `tui.js` text-mode renderer, `emulator.*` the emulator page)
+- `web/`: the app (`app.js` screens and menu, `audio.js` tone and decoder, `link.js` radio, serial and virtual band, `websdr.js` KiwiSDR web receiver, `scan.js` band scanner, `vail.js` chatroom, `morse.js` code table and decoder front end, `beam.js` the decoder (see below), `tui.js` text-mode renderer, `aero.js` the glass cyberdeck interface, `fonts/` its font (Orbitron), `deepcw.js` and `deepcw-worker.js` the DeepCW decoder with pitch detection, `vendor/` the DeepCW model and ONNX Runtime Web (both MIT, see `web/vendor/README.md`), `emulator.*` the emulator page)
+- `install.sh`: the Raspberry Pi installer; `pi/`: its launcher (`sparkgap.sh`), uninstaller and icon
 - `serve.py`: the local web server, which also relays CHATROOM mode to the Vail repeaters
 - `start-windows.cmd`: starts `serve.py` and opens the terminal on Windows
 - `src/main.rs`, `Cargo.toml`: an **unfinished draft** of a native Pi helper for GPIO pins. It has never been built or tested and is not needed; the browser version above does everything without it.

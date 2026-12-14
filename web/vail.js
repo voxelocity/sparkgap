@@ -147,7 +147,7 @@
       }
       const start = m.Timestamp + this.offset;
       if (start < now - 30000) return; // stale
-      this.onEvent('rx', { start, dur, tone: Number(m.TxTone) || 0 });
+      this.onEvent('rx', { start, dur, tone: Number(m.TxTone) || 0, from: clean(m.Callsign, 24) });
     }
 
     _rooms(list) {

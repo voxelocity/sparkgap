@@ -10,9 +10,9 @@
 
   const DEFAULTS = {
     mode: 'RADIO', input: 'AUTO', wpm: 18, tone: 650, vol: 70,
-    track: 'AUTO-TRACK', bw: 'MEDIUM', squelch: 'NORMAL',
+    track: 'AUTO-TRACK', bw: 'MEDIUM', squelch: 'NORMAL', rxdec: 'DEEPCW',
     radioSrc: 'VIRTUAL', sdrBand: '40M', sdrFreq: 7025, sdrUrl: '', sdrScan: 'ALL BANDS', chatRoom: 'GENERAL', chatServer: 'VAILMORSE.COM', callsign: '', mcUser: '', vstations: 'BOT ONLY', radioTx: 'LOCKED', keying: 'AUDIO+PTT', pttLead: 150, monitor: 'OFF', voice: 'OFF',
-    theme: 'GREEN', fx: 'HIGH', size: 'LARGE',
+    theme: 'GREEN', mshow: 'ON', fx: 'HIGH', gcrt: 'OFF', gbg: 'REACTIVE', size: 'LARGE',
     dev: { RADIO: { in: '', out: '' }, SPEAKERS: { in: '', out: '' } },
   };
   const BW_HZ = { NARROW: 20, MEDIUM: 25, WIDE: 40 };
@@ -22,6 +22,8 @@
       const s = JSON.parse(localStorage.getItem(STORE) || '{}');
       const out = Object.assign({}, DEFAULTS, s);
       out.dev = Object.assign({}, DEFAULTS.dev, s.dev || {});
+      if (out.gbg === 'MOSAIC') out.gbg = 'REACTIVE'; // older names for the grid background
+      if (out.gbg === 'PLAIN') out.gbg = 'OFF';
       return out;
     } catch (e) { return JSON.parse(JSON.stringify(DEFAULTS)); }
   }
@@ -47,9 +49,14 @@
   let logScroll = 0;
   let rxSym = '', manualSym = '', manualText = '';
   let voiceWord = '';
-  function logAppend(kind, ch) {
+  // chatroom: who is sending, written in front of their line
+  let rxWho = null;
+  app.chatFrom = (who) => { rxWho = who || 'SOMEONE'; };
+  const whoFor = (kind) => (!link.chat ? null : kind === 'rx' ? rxWho : kind === 'tx' ? (link.vail && link.vail.me) || S.callsign || 'YOU' : null);
+  function logAppend(kind, ch, whoOverride) {
     const now = Date.now();
     let last = log[log.length - 1];
+    const who = whoOverride || whoFor(kind);
     if (ch[0] === '\b') { // the decoder takes back a letter it was wrong about
       for (let i = log.length - 1; i >= 0 && i >= log.length - 4; i--) {
         const l = log[i];
@@ -59,9 +66,15 @@
       }
       return;
     }
-    if (!last || last.kind !== kind || (now - last.lastT > 6000) || last.text.length > 600) {
+    if (whoOverride) { // DeepCW stations can talk over each other: keep adding to that station's own line
+      for (let i = log.length - 1; i >= 0 && i >= log.length - 8; i--) {
+        const l = log[i];
+        if (l.kind === kind && l.who === who && now - l.lastT <= 6000 && l.text.length <= 600) { last = l; break; }
+      }
+    }
+    if (!last || last.kind !== kind || last.who !== who || (now - last.lastT > 6000) || last.text.length > 600) {
       if (ch === ' ') return;
-      last = { kind, text: '', time: now, lastT: now };
+      last = { kind, text: '', time: now, lastT: now, who };
       log.push(last);
       if (log.length > 400) log.splice(0, 100);
     }
@@ -71,8 +84,10 @@
   }
   app.sys = (text) => { log.push({ kind: 'sys', text, time: Date.now(), lastT: Date.now() }); };
 
-  function onRxChar(ch) {
-    logAppend('rx', ch);
+  // classic decoder: its letters only count when DeepCW is not decoding
+  function onRxChar(ch) { if (!deepOn()) rxText(ch); }
+  function rxText(ch, who) {
+    logAppend('rx', ch, who);
     if (S.voice === 'ON' && window.speechSynthesis) {
       if (ch[0] === '\b') {
         if (voiceWord.endsWith(ch.slice(1))) voiceWord = voiceWord.slice(0, -(ch.length - 1));
@@ -86,6 +101,29 @@
         }
       } else voiceWord += ch;
     }
+  }
+
+  // ---------------- DeepCW: neural decoder for open radio, one decoder per pitch ----------------
+  let deep = null, deepSlowSaid = false;
+  const deepWanted = () => engaged && !link.chat && S.rxdec === 'DEEPCW';
+  const deepOn = () => !!(deep && deep.running);
+  const stationName = (id, hz) => id + ' ' + hz + 'HZ';
+  function onDeep(m) {
+    if (m.t === 'ready') { app.sys('DEEPCW NEURAL DECODER READY. EACH KEYED PITCH IS A SEPARATE STATION (A, B, C...)'); updateDeep(); }
+    else if (m.t === 'error') app.sys(m.fatal ? 'DEEPCW FAILED (' + String(m.msg).toUpperCase().slice(0, 80) + '), USING THE CLASSIC DECODER' : 'DEEPCW: ' + String(m.msg).toUpperCase().slice(0, 80));
+    else if (m.t === 'slow' && !deepSlowSaid) { deepSlowSaid = true; app.sys('DEEPCW IS RUNNING SLOW HERE (' + m.ms + ' MS A STEP). SET RX DECODER TO CLASSIC IF TEXT LAGS'); }
+    else if (m.t === 'text') {
+      const who = stationName(m.id, m.hz);
+      if (m.space) rxText(' ', who);
+      for (const ch of m.text) rxText(ch, who);
+    }
+  }
+  function updateDeep() {
+    if (!deep) return;
+    const want = deepWanted();
+    if (want && deep.status === 'OFF') deep.start();
+    deep.setActive(want);
+    if (want) rxSym = '';
   }
 
   // ---------------- audio routing ----------------
@@ -326,6 +364,7 @@
     }
     audio.setMonitor(S.mode === 'RADIO' && !link.virtual && !link.websdr && S.keying === 'KEY LINE' && S.monitor === 'ON');
     if (rx) { rx.primed = false; rx.level = 0; rx.direct = link.chat; rx.queue = []; }
+    if (deep) { deep.setActive(false); updateDeep(); } // new source: forget the old stations
     refreshDevices();
   }
   function applyLevels() {
@@ -401,7 +440,7 @@
       ['CODE TABLE ITU-R M.1677-1', Object.keys(Morse.TABLE).length + ' SYMBOLS + ' + Object.keys(Morse.PROSIGNS).length + ' PROSIGNS'],
       ['I/Q TONE DETECTOR', '2 MS FRAMES'],
       ['ADAPTIVE TIMING DECODER', 'ARMED'],
-      ['PHOSPHOR', S.theme + ' P' + { GREEN: 1, AMBER: 3, CYAN: 24, RED: 22 }[S.theme]],
+      isGlass() ? ['DISPLAY', S.theme + ' INTERFACE'] : S.theme === 'AERO' ? ['DISPLAY', 'AERO LIGHT LCD'] : ['PHOSPHOR', S.theme + ' P' + { GREEN: 1, AMBER: 3, CYAN: 24, RED: 22 }[S.theme]],
     ];
     return bootLinesCache;
   }
@@ -424,7 +463,8 @@
       await audio.resume();
       if (!audio.running) { engaging = false; audio.ctx.close(); audio.ctx = null; return; }
     }
-    rx = new SG.Receiver(onRxChar, (s) => { rxSym = s; });
+    rx = new SG.Receiver(onRxChar, (s) => { rxSym = deepOn() ? '' : s; });
+    deep = app.deep = new SG.DeepCW(audio, onDeep, () => link.rxMuted());
     rx.setSquelch(S.squelch);
     audio.onBlocks = (d) => rx.process(d, () => link.rxMuted());
     rx.direct = link.chat;
@@ -439,6 +479,7 @@
     await applyRouting();
     engaged = true;
     engaging = false;
+    updateDeep();
     app.sys('TERMINAL ONLINE // LINK: ' + linkName());
     mcRefresh();
     if (link.virtual) app.sys('VIRTUAL BAND ACTIVE. ROBOT STATION ' + SG.BOT_CALL + ' WILL CALL CQ. SEND "' + SG.BOT_CALL + ' DE <YOURCALL> K" TO WORK IT.');
@@ -463,7 +504,7 @@
 
   // ---------------- menu ----------------
   let sel = 0, menuTop = 0, editing = false;
-  const isRadioOnly = (it) => (it.radioOnly && S.mode !== 'RADIO') || (it.sdrOnly && !link.websdr) || (it.chatOnly && !link.chat)
+  const isRadioOnly = (it) => (it.radioOnly && S.mode !== 'RADIO') || (it.noChat && link.chat) || (it.glassOnly && !isGlass()) || (it.sdrOnly && !link.websdr) || (it.chatOnly && !link.chat)
     || (it.mcOnly && S.chatServer !== 'MORSECHAT');
 
   // ---- typing text into a menu item (callsign, morsechat login) ----
@@ -580,6 +621,9 @@
     { label: 'VOLUME', key: 'vol', min: 0, max: 100, step: 5, fmt: (v) => bar(v / 100, 10) + ' ' + String(v).padStart(3) + '%', apply: 'levels', desc: 'OUTPUT LEVEL (SPEAKERS OR RADIO AUDIO INPUT)' },
     { label: 'RX TUNING', key: 'track', opts: ['AUTO-TRACK', 'LOCK TO TONE'], apply: 'levels', desc: 'AUTO-TRACK FOLLOWS THE STRONGEST TONE ON THE WATERFALL' },
     { label: 'RX FILTER', key: 'bw', opts: ['NARROW', 'MEDIUM', 'WIDE'], apply: 'levels', desc: 'NARROW REJECTS NOISE.  WIDE COPES WITH DRIFT AND FAST CODE' },
+    { label: 'RX DECODER', key: 'rxdec', opts: ['DEEPCW', 'CLASSIC'], apply: 'deep', noChat: true,
+      fmt: (v) => (v === 'DEEPCW' ? 'DEEPCW (NEURAL)' : 'CLASSIC'),
+      desc: 'DEEPCW: NEURAL NET, SPLITS STATIONS BY PITCH (A, B, C...). CLASSIC: THE OLD TIMING DECODER, LIGHTER ON THE PI' },
     { label: 'RX SQUELCH', key: 'squelch', opts: ['NORMAL', 'SENSITIVE', 'STRICT'], apply: 'levels', desc: 'HOW FAR ABOVE THE NOISE A TONE MUST BE TO COUNT' },
     { label: 'RADIO SOURCE', key: 'radioSrc', opts: ['VIRTUAL', 'WEB SDR', 'REAL'], apply: 'route', radioOnly: true,
       fmt: (v) => (link.forceEmu ? 'EMULATOR' : v === 'WEB SDR' ? 'WEB SDR (LISTEN)' : link.hw.available ? 'PI HARDWARE' : v === 'REAL' ? 'REAL RADIO' : 'VIRTUAL BAND'),
@@ -610,7 +654,15 @@
     { label: 'AUDIO IN', dev: 'in', apply: 'route', desc: 'RECEIVE FROM: USB SOUND CARD (RADIO) OR MIC (SPEAKERS)' },
     { label: 'AUDIO OUT', dev: 'out', apply: 'route', desc: 'SEND TO: USB SOUND CARD (RADIO) OR SPEAKERS' },
     { label: 'TEXT SIZE', key: 'size', opts: ['LARGE', 'HUGE', 'MEDIUM', 'SMALL'], apply: 'look', desc: 'HOW BIG THE LETTERS ARE. HUGE FOR SMALL PI SCREENS' },
-    { label: 'PHOSPHOR', key: 'theme', opts: ['GREEN', 'AMBER', 'CYAN', 'RED'], apply: 'look', desc: 'SCREEN COLOUR' },
+    { label: 'THEME', key: 'theme', opts: ['GREEN', 'AMBER', 'CYAN', 'RED', 'AERO', 'GLASS BLUE', 'GLASS GREEN', 'GLASS PINK'], apply: 'look',
+      fmt: (v) => (v === 'AERO' ? 'AERO (LIGHT BLUE/GREEN)' : v.startsWith('GLASS') ? v + ' (DECK UI)' : v + ' PHOSPHOR'),
+      desc: 'TERMINAL COLOURS (CRT OR LIGHT AERO), OR GLASS: A BIG CYBERDECK INTERFACE FOR A KNOB, IN BLUE, GREEN OR PINK' },
+    { label: 'MORSE UNDER TEXT', key: 'mshow', opts: ['ON', 'OFF'],
+      desc: 'SHOW THE DOTS AND DASHES UNDER EVERY LETTER IN THE TRAFFIC LOG, SO YOU CAN SEE WHAT WAS REALLY KEYED' },
+    { label: 'GRID BACKGROUND', key: 'gbg', opts: ['REACTIVE', 'CALM', 'OFF'], apply: 'look', glassOnly: true,
+      desc: 'TILE GRID BEHIND THE CHAT LOG. REACTIVE: TILES LIGHT UP WITH THE SOUND, EACH COLUMN IS A SLICE OF THE BAND. CALM: TILES ONLY DRIFT. OFF: PLAIN WHITE' },
+    { label: 'GLASS CRT', key: 'gcrt', opts: ['OFF', 'LIGHT', 'HEAVY'], apply: 'look', glassOnly: true,
+      desc: 'OLD TV LOOK FOR THE GLASS THEMES: SCANLINES, A ROLLING BAR AND CURVED DARK CORNERS. HEAVY ADDS A PIXEL MASK, FLICKER AND COLOUR FRINGES' },
     { label: 'CRT FX', key: 'fx', opts: ['HIGH', 'LOW', 'OFF'], apply: 'look', desc: 'GLOW + SCANLINES. USE LOW ON SLOW HARDWARE' },
     { label: 'MORSE REFERENCE', act: () => go('ref'), desc: 'THE FULL CODE TABLE AND TIMING RULES' },
     { label: 'CLEAR TRAFFIC LOG', act: () => { log.length = 0; manualText = ''; app.sys('LOG CLEARED'); }, desc: 'WIPE THE DECODED TRAFFIC HISTORY' },
@@ -667,6 +719,7 @@
     else if (it.apply === 'tune') { if (sdr) sdr.setFreq(S.sdrFreq); sdrRetuned(); scanManual(); }
     else if (it.apply === 'chat') { if (link.chat && audio.ctx) link.joinChat(); }
     else if (it.apply === 'scan') { if (sdr && sdr.live) scanStart(); }
+    else if (it.apply === 'deep') updateDeep();
   }
 
   function activate(it) {
@@ -680,11 +733,14 @@
     audio.blip(editing ? 2000 : 1000, 0.02);
   }
 
+  function isGlass() { return String(S.theme).startsWith('GLASS'); }
   function applyLook() {
+    const aero = isGlass();
+    document.body.className = 'fx-' + S.fx.toLowerCase() + (aero ? ' theme-glass' : '') + (S.theme === 'AERO' ? ' term-light' : '');
     scr.setTheme(S.theme);
     if (scr.size !== S.size) { scr.size = S.size; scr.resize(); rain = []; }
-    document.body.className = 'fx-' + S.fx.toLowerCase();
     scr.persist = S.fx === 'HIGH' ? 0.42 : 0;
+    if (app.onLook) app.onLook(aero);
     scr.glitch = 0.5;
   }
 
@@ -697,9 +753,6 @@
   }
 
   // ---------------- input ----------------
-  const RING = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,?/=+'.split('').map((c) => ({ v: c, l: c }))
-    .concat([{ v: ' ', l: 'SPC' }, { v: '\b', l: 'DEL' }, { v: '<SK>', l: 'SK' }, { v: '<AR>', l: 'AR' }, { v: '<KN>', l: 'KN' }]);
-  let ringIdx = 0;
   let mouse = { x: -1, y: -1, t: 0 };
   let keyDownT = 0, lastMarkMs = 0;
 
@@ -721,7 +774,6 @@
       else { sel = Math.max(0, Math.min(MENU.length - 1, sel + d)); audio.blip(1700, 0.008); }
     } else if (app.view === 'console') {
       if (link.websdr) tuneSdr(-d * 0.5);
-      else if (S.input === 'AUTO') { ringIdx = (ringIdx + d + RING.length) % RING.length; audio.blip(2200, 0.005); }
       else logScroll = Math.max(0, logScroll - d);
     } else if (app.view === 'ref') {
       refScroll = Math.max(0, refScroll + d);
@@ -740,7 +792,6 @@
     if (app.view === 'console') {
       if (link.websdr) { if (down) scanNext(); return; } // listen only: the button picks stations
       if (S.input === 'MANUAL') manualKey(down);
-      else if (down) { const r = RING[ringIdx]; typeChar(r.v); audio.blip(2600, 0.006); }
       return;
     }
     if (!down) return;
@@ -815,6 +866,7 @@
   }
 
   window.addEventListener('keydown', (e) => {
+    if (isGlass()) return; // the glass interface (aero.js) has its own keys
     if (app.view === 'boot') { engage(); return; }
     if (app.view === 'halt') return;
     if (typing) { typeKey(e); return; }
@@ -1056,19 +1108,16 @@
     const W = scr.cols, H = scr.rows;
     header();
     // big text = few rows, so panels shrink (and the tape hides) on small grids
-    const hTop = H >= 26 ? clamp(Math.floor(H * 0.3), 7, 13) : H >= 22 ? 6 : 5;
-    const tapeH = H >= 22 ? 4 : 0;
-    const txH = link.websdr ? (H >= 26 ? 7 : H >= 22 ? 6 : 5) : H >= 26 ? 6 : 5;
-    const wfW = Math.floor(W * 0.6);
-    drawWaterfall(0, 1, wfW, hTop);
-    drawSignal(wfW, 1, W - wfW, hTop);
+    // one visualizer (the waterfall) on top, the conversation in the middle, your sending at the bottom
+    const hTop = H >= 26 ? clamp(Math.floor(H * 0.27), 7, 11) : H >= 22 ? 6 : 5;
+    const txH = link.websdr ? (H >= 26 ? 7 : H >= 22 ? 6 : 5) : 5;
+    drawWaterfall(0, 1, W, hTop);
     const yT = 1 + hTop;
-    if (tapeH) drawTapes(0, yT, W, tapeH, now);
     const yTx = H - 1 - txH;
-    drawLog(0, yT + tapeH, W, yTx - (yT + tapeH), now);
+    drawLog(0, yT, W, yTx - yT, now);
     drawTx(0, yTx, W, txH, now);
     footer(link.websdr ? (W >= 70 ? '[WHEEL] TUNE  [LMB] NEXT SIGNAL  [MMB] SCAN ON/OFF  [RMB] MENU' : '[WHEEL] TUNE  [LMB] NEXT  [MMB] SCAN') : S.input === 'AUTO'
-      ? '[WHEEL]+[LMB] PICK  [TAB] MANUAL  [RMB] MENU'
+      ? '[KEYBOARD] TYPE  [WHEEL] SCROLL  [TAB] MANUAL  [RMB] MENU'
       : '[HOLD LMB] KEY  [TAB] AUTO  [RMB] MENU');
   }
 
@@ -1076,13 +1125,17 @@
   function drawWaterfall(x, y, w, h) {
     // input level: lets you set the sound card / radio volume (aim for the middle, never CLIP)
     let right = WF_LO + '-' + WF_HI + ' HZ', rightFg = C.DIM;
-    if (rx && !link.virtual) {
-      const db = 20 * Math.log10((rx.level || 0) + 1e-9);
-      const f = clamp((db + 60) / 60, 0, 1);
-      right = 'IN ' + bar(f, 8) + (db > -3 ? ' CLIP' : db < -50 ? ' LOW' : '');
-      rightFg = db > -3 ? C.WARN : C.FG;
+    if (rx) {
+      right = deepOn()
+        ? (rx.state ? '● ' : '○ ') + 'DEEPCW ' + (deep.stations.length ? deep.stations.map((s) => s.id + ' ' + s.hz).join('  ') : 'LISTENING') + '  SNR ' + Math.round(rx.snrDb) + ' DB'
+        : (rx.state ? '● ' : '○ ') + 'RX ' + rxFreq.toFixed(0) + ' HZ  ~' + Math.round(rx.wpm) + ' WPM  SNR ' + Math.round(rx.snrDb) + ' DB';
+      rightFg = rx.state ? C.HI : C.FG;
+      if (!link.virtual && !link.chat) { // real input: warn when the sound card level is wrong
+        const db = 20 * Math.log10((rx.level || 0) + 1e-9);
+        if (db > -3) { right += '  CLIP!'; rightFg = C.WARN; } else if (db < -50) right += '  LOW IN';
+      }
     }
-    scr.box(x, y, w, h, { title: w >= 50 ? 'SPECTRUM // WATERFALL' : 'WATERFALL', right, rightFg });
+    scr.box(x, y, w, h, { title: 'WATERFALL', right, rightFg });
     const iw = w - 2, ih = h - 2;
     const col = (f) => Math.round(((f - WF_LO) / (WF_HI - WF_LO)) * (iw - 1));
     // markers row
@@ -1091,7 +1144,9 @@
     // labels point away from each other so they never overlap
     const rxRight = rc >= tc;
     if (tc >= 0 && tc < iw) { scr.cell(x + 1 + tc, y + 1, '▼', C.WARN); scr.put(rxRight ? x - 2 + tc : x + 2 + tc, y + 1, 'TX', C.WARN); }
-    if (rc >= 0 && rc < iw) { scr.cell(x + 1 + rc, y + 1, '▼', C.ACC); scr.put(rxRight ? x + 2 + rc : x - 2 + rc, y + 1, 'RX', C.ACC); }
+    if (deepOn()) { // DeepCW: a letter on each station's pitch instead of the RX marker
+      for (const st of deep.stations) { const c = col(st.hz); if (c >= 0 && c < iw) scr.cell(x + 1 + c, y + 1, st.id, st.active ? C.HI : C.DIM); }
+    } else if (rc >= 0 && rc < iw) { scr.cell(x + 1 + rc, y + 1, '▼', C.ACC); scr.put(rxRight ? x + 2 + rc : x - 2 + rc, y + 1, 'RX', C.ACC); }
     // rows
     const rowsN = ih - 1;
     for (let r = 0; r < rowsN; r++) {
@@ -1117,70 +1172,34 @@
     }
   }
 
-  function drawSignal(x, y, w, h, now) {
-    scr.box(x, y, w, h, { title: 'SIGNAL', right: rx && rx.state ? 'MARK' : 'SPACE', rightFg: rx && rx.state ? C.HI : C.DIM });
-    const iw = w - 2;
-    if (!rx) return;
-    scr.put(x + 2, y + 1, 'RX ' + rxFreq.toFixed(0).padStart(4) + ' HZ', C.FG);
-    scr.put(x + 15, y + 1, S.track === 'AUTO-TRACK' ? '[TRACK]' : '[LOCK]', C.DIM);
-    const snr = rx.snrDb;
-    const bw = Math.max(4, iw - 14);
-    scr.put(x + 2, y + 2, 'SNR ', C.DIM);
-    const k = Math.round(clamp(snr / 40, 0, 1) * bw);
-    for (let i = 0; i < bw; i++) scr.cell(x + 6 + i, y + 2, i < k ? '█' : '░', i < k ? (i > bw * 0.75 ? C.HI : C.FG) : C.FAINT);
-    scr.put(x + 7 + bw, y + 2, String(Math.round(snr)).padStart(2) + 'DB', C.FG);
-    scr.put(x + 2, y + 3, 'SPD ~' + String(Math.round(rx.wpm)).padStart(2) + ' WPM', C.FG);
-    scr.put(x + 15, y + 3, 'SYM ', C.DIM);
-    scr.put(x + 19, y + 3, (rxSym || '-').slice(0, Math.max(1, iw - 19)), rxSym ? C.HI : C.FAINT);
-    // scope
-    const sh = h - 2 - 3;
-    if (sh < 1) return;
-    const sy = y + 4;
-    const thr = new SG.BrailleCanvas(iw, sh);
-    const tr = new SG.BrailleCanvas(iw, sh);
-    const n = iw * 2, H4 = sh * 4 - 1;
-    const ty = Math.round(H4 - rx.thrN * H4);
-    for (let i = 0; i < n; i += 3) thr.set(i, ty);
-    let prev = null;
-    for (let i = 0; i < n; i++) {
-      const idx = (rx.envPos - n + i + rx.env.length * 4) % rx.env.length;
-      const py = Math.round(H4 - rx.env[idx] * H4);
-      if (prev != null) tr.line(i - 1, prev, i, py); else tr.set(i, py);
-      prev = py;
+  // Lay text out in letter columns for MORSE UNDER TEXT. Returns rows of {t: letters, m: codes}.
+  // Words are kept whole; a word wider than the whole line is split between letters.
+  function morseRows(text, width, firstOff) {
+    const words = [];
+    let cur = [];
+    for (let i = 0; i < text.length;) {
+      const t = SG.Morse.tokenAt(text, i);
+      i += t.len;
+      if (t.tok === ' ') { if (cur.length) words.push(cur); cur = []; continue; }
+      const m = t.code ? t.code.replace(/\./g, '•').replace(/-/g, '▬') : '';
+      cur.push({ t: t.tok, m, w: Math.max(t.tok.length, m.length) + 1 });
     }
-    thr.blit(scr, x + 1, sy, C.DIM);
-    tr.blit(scr, x + 1, sy, C.FG);
-  }
-
-  function lane(x, y, w, edges, now, span, col) {
-    const n = w * 2;
-    const t0 = now - span;
-    let state = false, p = 0;
-    while (p < edges.length && edges[p].t <= t0) { state = edges[p].on; p++; }
-    const st = new Uint8Array(n);
-    for (let k = 0; k < n; k++) {
-      const t = t0 + ((k + 0.5) * span) / n;
-      while (p < edges.length && edges[p].t <= t) { state = edges[p].on; p++; }
-      st[k] = state ? 1 : 0;
+    if (cur.length) words.push(cur);
+    const rows = [];
+    let row = { t: '', m: '' }, room = width - firstOff;
+    const put = (c) => { row.t += c.t.padEnd(c.w); row.m += c.m.padEnd(c.w); };
+    const next = () => { rows.push(row); row = { t: '', m: '' }; room = width; };
+    for (const wd of words) {
+      const ww = wd.reduce((a, c) => a + c.w, 0);
+      if (row.t && ww > room) next();
+      for (const c of wd) {
+        if (c.w > room && row.t) next();
+        put(c); room -= c.w;
+      }
+      row.t += '   '; row.m += '   '; room -= 3; // word gap
     }
-    for (let i = 0; i < w; i++) {
-      const a = st[i * 2], b = st[i * 2 + 1];
-      if (a && b) scr.cell(x + i, y, '█', col);
-      else if (a) scr.cell(x + i, y, '▌', col);
-      else if (b) scr.cell(x + i, y, '▐', col);
-      else scr.cell(x + i, y, '─', C.FAINT);
-    }
-  }
-
-  function drawTapes(x, y, w, h, now) {
-    scr.box(x, y, w, h, { title: 'KEY TAPE', right: '◂ 6 SEC' });
-    const tw = w - 8;
-    scr.put(x + 2, y + 1, 'RX', C.FG);
-    scr.put(x + 2, y + 2, 'TX', C.WARN);
-    if (rx) lane(x + 5, y + 1, tw, rx.edges, audio.nowMs(), 6000, C.FG);
-    lane(x + 5, y + 2, tw, link.txEdges, now, 6000, C.WARN);
-    scr.cell(x + 5 + tw, y + 1, '◂', C.HI);
-    scr.cell(x + 5 + tw, y + 2, '◂', C.HI);
+    rows.push(row);
+    return rows.map((r) => ({ t: r.t.trimEnd(), m: r.m.trimEnd() }));
   }
 
   function drawLog(x, y, w, h, now) {
@@ -1195,8 +1214,22 @@
       const time = new Date(e.time).toTimeString().slice(0, 5);
       const text = e.text;
       if (!text.length) continue;
-      for (let i = 0; i < text.length; i += tw) {
-        lines.push({ first: i === 0, time, tag, col, s: text.slice(i, i + tw), last: i + tw >= text.length, e });
+      const name = e.who ? e.who.toUpperCase().slice(0, 24) + ': ' : '';
+      if (S.mshow !== 'OFF' && e.kind !== 'sys') {
+        // MORSE UNDER TEXT: each letter gets a column as wide as its code, code on the row below
+        const rows = morseRows(text, tw, name.length);
+        rows.forEach((r, k) => {
+          const first = k === 0, last = k === rows.length - 1;
+          lines.push({ first, name: first ? name : '', time, tag, col, s: r.t, last, e });
+          lines.push({ morse: true, off: first ? name.length : 0, s: r.m, last, e });
+        });
+        continue;
+      }
+      let i = 0, first = true;
+      while (i < text.length || first) {
+        const room = tw - (first ? name.length : 0);
+        lines.push({ first, name: first ? name : '', time, tag, col, s: text.slice(i, i + room), last: i + room >= text.length, e });
+        i += room; first = false;
       }
     }
     logScroll = Math.min(logScroll, Math.max(0, lines.length - ih));
@@ -1207,14 +1240,20 @@
     }
     vis.forEach((l, j) => {
       const yy = y + 1 + j;
+      if (l.morse) {
+        scr.put(x + 10 + l.off, yy, l.s, l.e.kind === 'tx' ? C.DIM : C.FAINT);
+        if (l.last && l.e === log[log.length - 1] && l.e.kind === 'rx' && !logScroll && rxSym) scr.put(x + 10 + l.off + l.s.length + (l.s ? 1 : 0), yy, rxSym.replace(/\./g, '•').replace(/-/g, '▬'), C.FG);
+        return;
+      }
       if (l.first) {
         scr.put(x + 2, yy, l.time, C.FAINT);
         scr.put(x + 8, yy, l.tag, l.col);
       }
-      scr.put(x + 10, yy, l.s, l.col);
+      if (l.name) scr.put(x + 10, yy, l.name, l.e.kind === 'tx' ? C.DIM : C.HI);
+      scr.put(x + 10 + l.name.length, yy, l.s, l.col);
       if (l.last && l.e === log[log.length - 1] && l.e.kind === 'rx' && !logScroll) {
-        const cx = x + 10 + l.s.length;
-        if (rxSym) scr.put(cx, yy, rxSym, C.DIM);
+        const cx = x + 10 + l.name.length + l.s.length;
+        if (rxSym && S.mshow === 'OFF') scr.put(cx, yy, rxSym, C.DIM);
         else if (blink(400)) scr.cell(cx, yy, '█', C.FG);
       }
     });
@@ -1328,31 +1367,9 @@
         }
         scr.put(cx + 2, y + 2, air.code, C.DIM);
       } else {
-        scr.put(x + 2, y + 2, sender.queued ? 'KEYING UP...' : 'STANDBY // TYPE ON THE KEYBOARD OR PICK WITH THE WHEEL', C.DIM);
+        scr.put(x + 2, y + 2, sender.queued ? 'KEYING UP...' : 'STANDBY // TYPE ON THE KEYBOARD', C.DIM);
       }
-      // character ring
-      const ry = y + 3;
-      const cxm = x + Math.floor(w / 2);
-      scr.put(x + 2, ry, 'PICK', C.DIM);
-      const cellW = 5;
-      const span = Math.floor((iw - 26) / cellW / 2);
-      for (let d = -span; d <= span; d++) {
-        const it = RING[(ringIdx + d + RING.length * 10) % RING.length];
-        const lbl = it.l;
-        const px = cxm + d * cellW - (lbl.length >> 1);
-        if (d === 0) {
-          scr.fill(cxm - 3, ry, 7, 1, ' ', C.BG, C.FG);
-          scr.put(px, ry, lbl, C.BG, C.FG);
-        } else {
-          const fade = Math.abs(d) > span - 2 ? C.FAINT : Math.abs(d) > 2 ? C.DIM : C.FG;
-          scr.put(px, ry, lbl, fade);
-        }
-      }
-      scr.cell(cxm - 4, ry, '▶', C.HI);
-      scr.cell(cxm + 4, ry, '◀', C.HI);
-      const code = Morse.code(RING[ringIdx].v);
-      scr.put(x + w - 14, ry, code ? pad(code, 10) : '', C.DIM);
-      if (h >= 6) scr.put(x + 2, y + 4, '[LMB] ADD  [BKSP] DELETE  [DEL] ABORT  <SK> <AR> <KN> = PROSIGNS', C.DIM);
+      scr.put(x + 2, y + 3, '[ENTER] SPACE  [BKSP] DELETE  [DEL] ABORT  <SK> <AR> <KN> = PROSIGNS', C.DIM);
     } else {
       const down = link.keyIsDown;
       const tail = manualText.slice(-(iw - 12));
@@ -1432,6 +1449,7 @@
       if (now - lastTrack > 100) { trackFreq(now); scanTick(now); lastTrack = now; }
       if (manualDec) manualDec.tick(now);
     }
+    if (isGlass()) return; // the glass interface draws itself
     scr.clear();
     switch (app.view) {
       case 'boot': drawBoot(now); break;
@@ -1444,6 +1462,19 @@
     if (app.view !== 'boot' && now - mouse.t < 2500 && mouse.x >= 0) scr.invert(mouse.x, mouse.y);
     scr.render();
   }
+
+  // ---------------- for the glass interface (aero.js) ----------------
+  app.ui = {
+    S, save, MENU, isGlass, log, wf, WF_N, WF_LO, WF_HI, secret, Morse,
+    itemValue, adjust, activate, applyItem, off: isRadioOnly,
+    get rx() { return rx; }, get rxFreq() { return rxFreq; }, get sender() { return sender; },
+    get engaged() { return engaged; }, get engaging() { return engaging; }, get bootErr() { return bootErr; },
+    get manualText() { return manualText; }, get manualSym() { return manualSym; }, get manualWpm() { return manualDec ? manualDec.wpm : 0; },
+    get rxSym() { return rxSym; }, get deep() { return deepOn() ? deep : null; }, get mcAcct() { return mcAcct; }, get mcBusy() { return mcBusy; },
+    engage, toggleInput, manualKey, typeChar, linkName, txOnNow, scanNext, scanToggle, tuneSdr, sdrLabel, scanText,
+    abort: () => { if (sender) { sender.abort(); app.sys('TX ABORTED'); } },
+    clearLog: () => { log.length = 0; manualText = ''; app.sys('LOG CLEARED'); },
+  };
 
   applyLook();
   scr.glitch = 0;

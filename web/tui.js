@@ -10,6 +10,8 @@
     AMBER: { bg: '#0c0700', fg: '#ffb22e', hi: '#fff2d2', dim: '#a06a12', faint: '#432c06', acc: '#7dffb3', warn: '#ff5a3d', glow: 'rgba(255,178,46,.42)' },
     CYAN:  { bg: '#00080c', fg: '#45e3ff', hi: '#e2fbff', dim: '#178aa6', faint: '#083846', acc: '#ff6ad5', warn: '#ff4f5e', glow: 'rgba(69,227,255,.42)' },
     RED:   { bg: '#0b0103', fg: '#ff4d5d', hi: '#ffe1e4', dim: '#9f2938', faint: '#430d15', acc: '#ffd23d', warn: '#ffffff', glow: 'rgba(255,77,93,.42)' },
+    // light mode: ink on a pale sky-blue screen, green for highlights
+    AERO:  { bg: '#e9f5ff', fg: '#1f62b0', hi: '#0b2f5e', dim: '#6c9bd0', faint: '#c3dcf3', acc: '#23a043', warn: '#d8344a', glow: 'rgba(60,150,255,.22)' },
   };
   // Colour roles. A cell stores a role, the theme turns it into a colour.
   const SIZES = { HUGE: 68, LARGE: 80, MEDIUM: 96, SMALL: 112 };
@@ -51,7 +53,9 @@
 
     resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const W = Math.max(320, window.innerWidth), H = Math.max(200, window.innerHeight);
+      // fills whatever holds it: the whole window, or the LCD of the Aero device
+      const box = this.cv.parentElement;
+      const W = Math.max(320, (box && box.clientWidth) || window.innerWidth), H = Math.max(200, (box && box.clientHeight) || window.innerHeight);
       const ctx = this.ctx;
       // Text size = how many columns fit across the screen. Fewer columns = bigger letters.
       const tCols = SIZES[this.size] || SIZES.LARGE;
@@ -174,8 +178,8 @@
           if (!b) { x++; continue; }
           let e = x + 1;
           while (e < cols && this.bg[base + e] === b) e++;
-          ctx.fillStyle = pal[b];
           const x0 = Math.round(ox + x * cw + jx), x1 = Math.round(ox + e * cw + jx);
+          ctx.fillStyle = pal[b];
           ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
           x = e;
         }
