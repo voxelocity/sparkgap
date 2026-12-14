@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>SPARKGAP // PI EMULATOR</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root { --amber: #ffb22e; --green: #33ff8c; --red: #ff4f5e; --panel: #101412; --edge: #2a332e; --text: #b9c8bf; --dim: #5d6d64; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #070908; color: var(--text);
+    font: 13px/1.4 "DejaVu Sans Mono", "Cascadia Mono", Consolas, monospace; overflow: hidden; }
+  body {
+    background-image: linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+    background-size: 24px 24px;
+    display: grid; grid-template-columns: 1fr 340px; gap: 18px; padding: 18px;
+  }
+  #bench { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  #bench h1 { font-size: 12px; letter-spacing: .3em; color: var(--dim); margin: 0 0 10px; font-weight: normal; display: flex; justify-content: space-between; }
+  #stage { flex: 1; position: relative; min-height: 0; }
+  #monitor {
+    position: absolute; left: 50%; top: 50%; transform-origin: center;
+    padding: 26px 26px 46px; border-radius: 16px;
+    background: linear-gradient(160deg, #262b28, #141715 60%, #0d0f0e);
+    box-shadow: 0 30px 80px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.08), inset 0 -2px 0 rgba(0,0,0,.6);
+  }
+  #monitor .label { position: absolute; bottom: 14px; left: 28px; font-size: 11px; letter-spacing: .35em; color: #6b766f; }
+  #monitor .pwr { position: absolute; bottom: 16px; right: 30px; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  #screenwrap { background: #000; border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 2px #050605, 0 0 0 1px #000; }
+  iframe { display: block; border: 0; background: #000; }
+
+  #rig { background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 14px 16px; overflow-y: auto;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+  #rig h2 { margin: 0 0 2px; font-size: 14px; letter-spacing: .25em; color: var(--amber); font-weight: normal; }
+  #rig .sub { color: var(--dim); font-size: 11px; margin-bottom: 12px; }
+  fieldset { border: 1px solid var(--edge); border-radius: 6px; margin: 0 0 12px; padding: 8px 10px 10px; }
+  legend { color: var(--amber); font-size: 11px; letter-spacing: .2em; padding: 0 6px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; }
+  .row label { flex: 1; }
+  .row output { width: 54px; text-align: right; color: var(--green); }
+  input[type=range] { width: 130px; accent-color: var(--amber); }
+  input[type=text] { width: 100%; background: #060807; color: var(--green); border: 1px solid var(--edge); border-radius: 4px; padding: 6px 8px; font: inherit; text-transform: uppercase; }
+  select { background: #060807; color: var(--green); border: 1px solid var(--edge); border-radius: 4px; padding: 4px; font: inherit; }
+  button { background: #1b211e; color: var(--amber); border: 1px solid #3a463f; border-radius: 4px; padding: 6px 10px; font: inherit; letter-spacing: .1em; cursor: pointer; }
+  button:hover { background: #232b27; border-color: var(--amber); }
+  .leds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .led { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--edge); border-radius: 4px; background: #0b0e0c; }
+  .led i { width: 12px; height: 12px; border-radius: 50%; background: #2a1013; box-shadow: inset 0 1px 2px rgba(0,0,0,.8); transition: background .03s; }
+  .led.on i { background: var(--red); box-shadow: 0 0 10px var(--red), 0 0 2px #fff inset; }
+  .led.ptt.on i { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+  .led small { display: block; color: var(--dim); font-size: 10px; }
+  #elog { height: 130px; overflow-y: auto; background: #060807; border: 1px solid var(--edge); border-radius: 4px; padding: 6px 8px; font-size: 11px; color: #7fae93; white-space: pre-wrap; }
+  .hint { font-size: 11px; color: var(--dim); margin: 6px 0 0; }
+  .check { display: flex; align-items: center; gap: 8px; }
+  @media (max-width: 900px) {
+    html, body { overflow: auto; height: auto; }
+    body { grid-template-columns: 1fr; }
+    #stage { height: 62vw; min-height: 260px; }
+  }
+</style>
+</head>
+<body>
+<section id="bench">
+  <h1><span>SPARKGAP // RASPBERRY PI EMULATOR</span><span>
+    DISPLAY <select id="res">
+      <option value="800x480">800×480 (PI 7" TOUCH)</option>
+      <option value="1024x600">1024×600</option>
+      <option value="1280x720" selected>1280×720</option>
+      <option value="1920x1080">1920×1080</option>
+    </select></span></h1>
+  <div id="stage">
+    <div id="monitor">
+      <div id="screenwrap"><iframe id="app" src="index.html?emu=1" allow="microphone; autoplay; speaker-selection"></iframe></div>
+      <div class="label">SPARKGAP CW-1</div><div class="pwr"></div>
+    </div>
+  </div>
+</section>
+
+<aside id="rig">
+  <h2>VIRTUAL RIG</h2>
+  <div class="sub">Stands in for the radio and the Pi's GPIO pins. Click the screen to boot it.</div>
+
+  <fieldset><legend>GPIO OUTPUTS</legend>
+    <div class="leds">
+      <div class="led" id="led-KEY"><i></i><div>KEY LINE<small>GPIO17 · PIN 11</small></div></div>
+      <div class="led ptt" id="led-PTT"><i></i><div>PTT<small>GPIO27 · PIN 13</small></div></div>
+    </div>
+    <p class="hint">KEY lights while you transmit. PTT lights when RADIO KEYING is AUDIO+PTT.</p>
+  </fieldset>
+
+  <fieldset><legend>BAND CONDITIONS</legend>
+    <div class="row"><label for="noise">Noise</label><input type="range" id="noise" min="0" max="1" step="0.01" value="0.3"><output id="noise-o"></output></div>
+    <div class="row"><label for="level">Signal level</label><input type="range" id="level" min="0.02" max="1" step="0.01" value="0.35"><output id="level-o"></output></div>
+    <div class="row check"><input type="checkbox" id="qsb" checked><label for="qsb">QSB (signal fading)</label></div>
+    <div class="row check"><input type="checkbox" id="qrm"><label for="qrm">QRM (other stations calling)</label></div>
+  </fieldset>
+
+  <fieldset><legend>ROBOT STATION ZZ9BOT</legend>
+    <div class="row check"><input type="checkbox" id="botAuto" checked><label for="botAuto">Calls CQ by itself</label></div>
+    <div class="row"><label for="botWpm">Speed</label><input type="range" id="botWpm" min="5" max="35" step="1" value="18"><output id="botWpm-o"></output></div>
+    <div class="row"><label for="botOffset">Pitch offset</label><input type="range" id="botOffset" min="-300" max="300" step="5" value="40"><output id="botOffset-o"></output></div>
+    <div class="row"><button id="cq">SEND CQ NOW</button></div>
+    <p class="hint">It decodes what you send and answers. Try: <b>ZZ9BOT DE MYCALL K</b></p>
+  </fieldset>
+
+  <fieldset><legend>INJECT A TRANSMISSION</legend>
+    <input type="text" id="inj" value="CQ CQ DE TEST1 K" spellcheck="false">
+    <div class="row"><label for="injWpm">Speed</label><input type="range" id="injWpm" min="5" max="40" step="1" value="20"><output id="injWpm-o"></output></div>
+    <div class="row"><button id="send">TRANSMIT</button></div>
+  </fieldset>
+
+  <fieldset><legend>ETHER LOG</legend>
+    <div id="elog"></div>
+    <p class="hint">Open this page in a second tab: both emulators share one virtual band, so they can talk to each other.</p>
+  </fieldset>
+</aside>
+
+<script src="emulator.js"></script>
+</body>
+</html>

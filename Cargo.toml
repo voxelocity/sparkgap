@@ -1,0 +1,18 @@
+[package]
+name = "sparkgap"
+version = "1.0.0"
+edition = "2021"
+description = "Retro morse code terminal for the Raspberry Pi: radio (GPIO + audio) and speaker modes"
+
+[features]
+default = ["gpio"]
+# Real GPIO pins through rppal. Build with --no-default-features to run without them.
+gpio = ["dep:rppal"]
+
+[dependencies]
+rppal = { version = "0.22", optional = true }
+
+[profile.release]
+opt-level = 3
+strip = true
+lto = true
