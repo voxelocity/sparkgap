@@ -23,7 +23,7 @@ It does all of this:
 - adds a SPARKGAP icon to the menu and the desktop;
 - asks whether to start SPARKGAP full screen every time the Pi boots.
 
-Start it from the icon, or with `~/sparkgap/pi/sparkgap.sh` (add `--window` for a normal window). `Alt+F4` leaves it. To update, type the same command again. To remove it, run `~/sparkgap/pi/uninstall.sh`. It also works on other Debian or Ubuntu desktops.
+Start it from the icon, or with `~/sparkgap/pi/sparkgap.sh` (add `--window` for a normal window). To get back to the desktop, pick **SHUTDOWN TERMINAL** in the menu (press it twice in the glass themes), or press `Alt+F4` on a keyboard. To update, type the same command again. To remove it, run `~/sparkgap/pi/uninstall.sh`. It also works on other Debian or Ubuntu desktops.
 
 ## Run it
 

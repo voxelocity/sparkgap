@@ -749,6 +749,8 @@
     app.view = 'halt';
     scr.glitch = 1;
     link.api('quit');
+    // on the Pi the launcher is listening for this and closes the browser, back to the desktop
+    fetch('/app/quit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', keepalive: true }).catch(() => {});
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
 

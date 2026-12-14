@@ -254,6 +254,11 @@ def mc_account(action, data):
         return {'ok': True, 'username': _mc['username'], 'callsign': _mc['callsign']}
 
 
+# where SHUTDOWN TERMINAL leaves its note for the Pi launcher (only on Linux, where that launcher runs)
+QUIT_FLAG = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or os.path.expanduser('~/.cache'), 'sparkgap-quit') \
+    if sys.platform.startswith('linux') else None
+
+
 class Handler(SimpleHTTPRequestHandler):
     # explicit types: Windows can map .js to text/plain, which browsers refuse for module workers
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
@@ -274,6 +279,28 @@ class Handler(SimpleHTTPRequestHandler):
         else:
             super().do_GET()
 
+    def quit_app(self):
+        """SHUTDOWN TERMINAL: leave a note for the Pi launcher (pi/sparkgap.sh), which is watching
+        for it and closes the full screen browser, so you land back on the desktop."""
+        if not self.same_site() or not self.headers.get('Content-Type', '').startswith('application/json'):
+            self.send_error(403)
+            return
+        ok = False
+        if QUIT_FLAG:
+            try:
+                os.makedirs(os.path.dirname(QUIT_FLAG), exist_ok=True)
+                with open(QUIT_FLAG, 'w') as f:
+                    f.write('quit\n')
+                ok = True
+            except OSError:
+                pass
+        body = json.dumps({'ok': ok}).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def same_site(self):
         """Only the SPARKGAP page itself, not other websites, may use the relay."""
         origin = self.headers.get('Origin', '')
@@ -281,6 +308,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         u = urllib.parse.urlsplit(self.path)
+        if u.path == '/app/quit':
+            self.quit_app()
+            return
         m = re.fullmatch(r'/api/mc/(status|login|register|logout)', u.path)
         # JSON only: a plain form on another site can't send that without the browser asking first
         if not m or not self.same_site() or not self.headers.get('Content-Type', '').startswith('application/json'):
