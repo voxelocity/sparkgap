@@ -438,7 +438,7 @@
     const lit = Math.round(Math.min(1, snr / 36) * 8), bars = $('#y-bars').children;
     for (let i = 0; i < bars.length; i++) { const v = i < lit; if (bars[i].classList.contains('on') !== v) bars[i].classList.toggle('on', v); }
     let w = lower(U.linkName());
-    if (link.chat) w += ' / ' + lower(S.chatServer) + (link.vail && link.vail.live ? ' / ' + link.vail.clients + ' here' : ' / ' + lower(link.vail ? link.vail.status : 'connecting'));
+    if (link.chat) w += ' / ' + lower(S.chatServer) + (link.vail && link.vail.live ? '' : ' / ' + lower(link.vail ? link.vail.status : 'connecting')); // the link name already says how many are here
     else if (link.websdr) w += ' / ' + lower(U.sdrLabel());
     else w += link.txLocked ? ' / tx locked' : ' / tx ready';
     setText('#y-where', w);
@@ -594,7 +594,7 @@
   window.addEventListener('pointerup', (e) => { if (knobDown && e.button === 0) { knobDown = false; press(false); } }, true);
   root.addEventListener('contextmenu', (e) => { e.preventDefault(); back(); });
   window.addEventListener('wheel', (e) => {
-    if (!U.isGlass()) return;
+    if (!U.isGlass() || e === bornIn) return;
     e.preventDefault();
     const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
     if (Math.abs(dy) >= 50) {
@@ -608,7 +608,7 @@
   }, { passive: false, capture: true });
 
   window.addEventListener('keydown', (e) => {
-    if (!U.isGlass()) return;
+    if (!U.isGlass() || e === bornIn) return;
     const k = e.key;
     root.classList.remove('y-mouse');
     if (welcomeOn()) { if (k === 'Enter' || k === ' ') { e.preventDefault(); if (!e.repeat) startOrReload(); } return; }
@@ -710,7 +710,7 @@
   }
 
   // ---------- loop ----------
-  let running = false, lastSlow = 0;
+  let running = false, lastSlow = 0, bornIn = null;
   function loop(now) {
     if (!running) return;
     requestAnimationFrame(loop);
@@ -730,8 +730,18 @@
       root.className = 'c-' + colorOf().toLowerCase() + (picker ? ' y-typing' : '') + (S.gcrt && S.gcrt !== 'OFF' ? ' crt-' + S.gcrt.toLowerCase() : '')
         + (S.gbg === 'OFF' ? '' : ' bg-mosaic');
       LUT = null; mTint = null; lastMos = 0;
-      if (!running) { running = true; show(page); requestAnimationFrame(loop); }
-    } else { running = false; if (picker) closePicker(); editing = false; pend = null; }
+      if (!running) {
+        running = true;
+        bornIn = window.event; // the key/wheel turn that switched themes belongs to the terminal
+        // switched here from the terminal settings: stay in settings, on THEME
+        if (app.view === 'menu') { focus.menu = 'm:THEME'; show('menu'); } else show(page === 'menu' ? 'console' : page);
+        requestAnimationFrame(loop);
+      }
+    } else {
+      const wasMenu = running && page === 'menu';
+      running = false; if (picker) closePicker(); editing = false; pend = null;
+      if (wasMenu) U.menuTo('theme'); // and the other way round
+    }
   };
   app.onLook(U.isGlass());
 })();

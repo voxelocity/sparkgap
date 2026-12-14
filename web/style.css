@@ -56,7 +56,7 @@ html, body {
   --mono: "Cascadia Mono", "Cascadia Code", Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
   position: fixed; inset: 0; overflow: hidden; overflow: clip; color: var(--ink); cursor: none;
   font-family: var(--mono); font-weight: 700; font-size: clamp(15px, calc(.95vw + .75vh), 26px);
-  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: linear-gradient(170deg, var(--bg2), var(--bg1) 60%);
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); background: linear-gradient(170deg, var(--bg2), var(--bg1) 60%);
 }
 #glass.y-mouse { cursor: default; }
 @keyframes y-blink { 50% { opacity: 0; } }
@@ -69,7 +69,7 @@ html, body {
 .y-logo { font-family: var(--tech); font-weight: 900; font-size: 1.25em; letter-spacing: .08em; color: transparent;
   background: linear-gradient(to bottom, var(--a2), var(--a) 48%, var(--deep) 52%, var(--a)); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 .2em var(--glow)); }
 .y-logo::after { content: "_"; color: var(--a); animation: y-blink 1s steps(1) infinite; }
-.y-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .85em; }
+.y-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .85em; }
 .y-where b { color: var(--a); }
 .y-read { font-family: var(--tech); font-weight: 800; font-size: .9em; color: var(--a); text-shadow: 0 0 .5em var(--glow); }
 .y-read small { font-size: .62em; color: var(--muted); margin-left: .2em; text-shadow: none; }
@@ -222,3 +222,5 @@ html, body {
 .y-line .mk s.d { width: .095em; }
 .y-line .mk s.h { width: .2em; }
 .y-line.tx .mk { color: #d98a00; }
+/* status bar: only the link text gives way when space runs out (long chatroom names on 800x480) */
+.y-status > :not(.y-where) { flex-shrink: 0; white-space: nowrap; }

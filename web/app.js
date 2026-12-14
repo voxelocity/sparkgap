@@ -1467,6 +1467,8 @@
   app.ui = {
     S, save, MENU, isGlass, log, wf, WF_N, WF_LO, WF_HI, secret, Morse,
     itemValue, adjust, activate, applyItem, off: isRadioOnly,
+    // theme switch from the glass settings page: open the terminal settings on the same item
+    menuTo(key) { const i = MENU.findIndex((it) => it.key === key); if (i >= 0) sel = i; editing = false; go('menu'); },
     get rx() { return rx; }, get rxFreq() { return rxFreq; }, get sender() { return sender; },
     get engaged() { return engaged; }, get engaging() { return engaging; }, get bootErr() { return bootErr; },
     get manualText() { return manualText; }, get manualSym() { return manualSym; }, get manualWpm() { return manualDec ? manualDec.wpm : 0; },
