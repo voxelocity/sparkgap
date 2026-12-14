@@ -202,7 +202,8 @@
     const cs = getComputedStyle(root);
     const c = (n) => hex(cs.getPropertyValue(n));
     ink = { a: cs.getPropertyValue('--a').trim(), muted: cs.getPropertyValue('--muted').trim() };
-    const st = [[0, ...c('--a2'), 0], [0.3, ...c('--a2'), 0.6], [0.6, ...c('--a'), 1], [0.85, ...c('--deep'), 1], [1, ...c('--ink'), 1]]; // light screen: strong signals go dark
+    // light screen: strong signals go dark. dark screen (GLASS MODE): they glow brighter
+    const st = [[0, ...c('--wf1'), 0], [0.3, ...c('--wf1'), 0.6], [0.6, ...c('--wf2'), 1], [0.85, ...c('--wf3'), 1], [1, ...c('--wf4'), 1]];
     const out = new Uint8ClampedArray(256 * 4);
     for (let i = 0; i < 256; i++) {
       const v = i / 255;
@@ -452,7 +453,7 @@
     ['RECEIVING', ['RX DECODER', 'RX TUNING', 'RX FILTER', 'RX SQUELCH', 'VOICE READOUT']],
     ['RADIO', ['SERIAL PTT/KEY', 'RADIO TX', 'RADIO KEYING', 'PTT LEAD', 'RX MONITOR']],
     ['SOUND', ['AUDIO IN', 'AUDIO OUT']],
-    ['LOOK', ['THEME', 'MORSE UNDER TEXT', 'GRID BACKGROUND', 'GLASS CRT']],
+    ['LOOK', ['THEME', 'GLASS MODE', 'MORSE UNDER TEXT', 'GRID BACKGROUND', 'GLASS CRT']],
     ['SYSTEM', ['CLEAR TRAFFIC LOG', 'SHUTDOWN TERMINAL']],
   ];
   const THEME_NAME = { GREEN: 'green crt', AMBER: 'amber crt', CYAN: 'cyan crt', RED: 'red crt', AERO: 'aero light', 'GLASS BLUE': 'glass blue', 'GLASS GREEN': 'glass green', 'GLASS PINK': 'glass pink' };
@@ -661,7 +662,7 @@
   function drawMosaic(now) {
     if (!mTint) {
       const cs = getComputedStyle(root);
-      mTint = { a: hex(cs.getPropertyValue('--a2')), b: hex(cs.getPropertyValue('--a')) };
+      mTint = { p: hex(cs.getPropertyValue('--paper')), a: hex(cs.getPropertyValue('--tile1')), b: hex(cs.getPropertyValue('--tile2')) };
     }
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const W = Math.round(mos.clientWidth * dpr), H = Math.round(mos.clientHeight * dpr);
@@ -684,7 +685,7 @@
     }
     level = peak > level ? peak : level * 0.9;
     const t = now / 1000;
-    mctx.fillStyle = '#fff';
+    mctx.fillStyle = `rgb(${mTint.p.join(',')})`; // grout between the tiles
     mctx.fillRect(0, 0, W, H);
     for (let j = 0; j < rows; j++) {
       const up = 1 - (j + 0.5) / rows; // 0 at the bottom, 1 at the top
@@ -702,7 +703,7 @@
         v = Math.max(0, Math.min(1.6, v));
         v = Math.round(v * 6) / 6; // a few flat shades, like real mosaic tiles
         const k = Math.min(v, 1) * 0.62, d = Math.min(v, 1) ** 2 * 0.12 + Math.max(0, v - 1) * 0.55;
-        const c = (n) => Math.round(255 + (mTint.a[n] - 255) * k + (mTint.b[n] - mTint.a[n]) * d);
+        const c = (n) => Math.round(mTint.p[n] + (mTint.a[n] - mTint.p[n]) * k + (mTint.b[n] - mTint.a[n]) * d);
         mctx.fillStyle = `rgb(${c(0)},${c(1)},${c(2)})`;
         mctx.fillRect(i * T + gap, j * T + gap, T - gap, T - gap);
       }
@@ -728,7 +729,7 @@
     root.hidden = !on;
     if (on) {
       root.className = 'c-' + colorOf().toLowerCase() + (picker ? ' y-typing' : '') + (S.gcrt && S.gcrt !== 'OFF' ? ' crt-' + S.gcrt.toLowerCase() : '')
-        + (S.gbg === 'OFF' ? '' : ' bg-mosaic');
+        + (S.gbg === 'OFF' ? '' : ' bg-mosaic') + (S.gmode === 'DARK' ? ' dark' : '');
       LUT = null; mTint = null; lastMos = 0;
       if (!running) {
         running = true;

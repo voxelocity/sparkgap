@@ -81,6 +81,7 @@ Prosigns: type `<SK>`, `<AR>`, `<KN>`, `<BT>`.
   - **Top bar**: the logo, where you are (link, room, people online), the RX tone and speed, a signal meter, RX/TX lights and the clock.
   - **Home screen**: the waterfall (sideways: time runs left to right, newest on the right, so morse reads like text; frequency runs up the side), the traffic log (names in tags, your lines in amber), the line you are writing or sending, and a row of big soft keys along the bottom: MESSAGE (or KEY in key mode), STOP, SEND BY, SPEED, TONE, VOLUME, the chat ROOM (or TUNE / NEXT / SCAN on the Web SDR), LOG and MENU.
   - **MENU**: every setting from the terminal menu as one big list, with each value on the right. The highlighted row shows what it does. The morse code chart is at the top.
+  - **GLASS MODE** (in MENU > LOOK): LIGHT (the default) is pale glass tinted with the theme colour; DARK is deep night glass where the colour glows, easier on the eyes in a dark room.
   - **GRID BACKGROUND** (in MENU > LOOK): a grid of pale tiles in the theme colour behind the chat log. REACTIVE (the default) lights the tiles up with the sound: each column of tiles is a slice of the 200-1400 Hz band, so a keyed signal throws up a bar of tiles. CALM only drifts slowly. OFF is plain white.
   - **GLASS CRT** (in MENU > LOOK): an optional old-TV layer over the glass screen. LIGHT adds scanlines, a slow rolling bar and curved dark corners; HEAVY adds an RGB pixel mask, flicker and colour fringes on the text. It is off by default.
 

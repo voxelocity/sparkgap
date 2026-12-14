@@ -12,7 +12,7 @@
     mode: 'RADIO', input: 'AUTO', wpm: 18, tone: 650, vol: 70,
     track: 'AUTO-TRACK', bw: 'MEDIUM', squelch: 'NORMAL', rxdec: 'DEEPCW',
     radioSrc: 'VIRTUAL', sdrBand: '40M', sdrFreq: 7025, sdrUrl: '', sdrScan: 'ALL BANDS', chatRoom: 'GENERAL', chatServer: 'VAILMORSE.COM', callsign: '', mcUser: '', vstations: 'BOT ONLY', radioTx: 'LOCKED', keying: 'AUDIO+PTT', pttLead: 150, monitor: 'OFF', voice: 'OFF',
-    theme: 'GREEN', mshow: 'ON', fx: 'HIGH', gcrt: 'OFF', gbg: 'REACTIVE', size: 'LARGE',
+    theme: 'GREEN', mshow: 'ON', fx: 'HIGH', gcrt: 'OFF', gbg: 'REACTIVE', gmode: 'LIGHT', size: 'LARGE',
     dev: { RADIO: { in: '', out: '' }, SPEAKERS: { in: '', out: '' } },
   };
   const BW_HZ = { NARROW: 20, MEDIUM: 25, WIDE: 40 };
@@ -659,6 +659,8 @@
       desc: 'TERMINAL COLOURS (CRT OR LIGHT AERO), OR GLASS: A BIG CYBERDECK INTERFACE FOR A KNOB, IN BLUE, GREEN OR PINK' },
     { label: 'MORSE UNDER TEXT', key: 'mshow', opts: ['ON', 'OFF'],
       desc: 'SHOW THE DOTS AND DASHES UNDER EVERY LETTER IN THE TRAFFIC LOG, SO YOU CAN SEE WHAT WAS REALLY KEYED' },
+    { label: 'GLASS MODE', key: 'gmode', opts: ['LIGHT', 'DARK'], apply: 'look', glassOnly: true,
+      desc: 'LIGHT: PALE TINTED GLASS. DARK: DEEP NIGHT GLASS WITH GLOWING COLOUR, EASIER ON THE EYES IN A DARK ROOM' },
     { label: 'GRID BACKGROUND', key: 'gbg', opts: ['REACTIVE', 'CALM', 'OFF'], apply: 'look', glassOnly: true,
       desc: 'TILE GRID BEHIND THE CHAT LOG. REACTIVE: TILES LIGHT UP WITH THE SOUND, EACH COLUMN IS A SLICE OF THE BAND. CALM: TILES ONLY DRIFT. OFF: PLAIN WHITE' },
     { label: 'GLASS CRT', key: 'gcrt', opts: ['OFF', 'LIGHT', 'HEAVY'], apply: 'look', glassOnly: true,
@@ -1243,7 +1245,7 @@
     vis.forEach((l, j) => {
       const yy = y + 1 + j;
       if (l.morse) {
-        scr.put(x + 10 + l.off, yy, l.s, l.e.kind === 'tx' ? C.DIM : C.FAINT);
+        scr.put(x + 10 + l.off, yy, l.s, C.DIM);
         if (l.last && l.e === log[log.length - 1] && l.e.kind === 'rx' && !logScroll && rxSym) scr.put(x + 10 + l.off + l.s.length + (l.s ? 1 : 0), yy, rxSym.replace(/\./g, '•').replace(/-/g, '▬'), C.FG);
         return;
       }

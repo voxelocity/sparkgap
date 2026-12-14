@@ -11,7 +11,7 @@
     CYAN:  { bg: '#00080c', fg: '#45e3ff', hi: '#e2fbff', dim: '#178aa6', faint: '#083846', acc: '#ff6ad5', warn: '#ff4f5e', glow: 'rgba(69,227,255,.42)' },
     RED:   { bg: '#0b0103', fg: '#ff4d5d', hi: '#ffe1e4', dim: '#9f2938', faint: '#430d15', acc: '#ffd23d', warn: '#ffffff', glow: 'rgba(255,77,93,.42)' },
     // light mode: ink on a pale sky-blue screen, green for highlights
-    AERO:  { bg: '#e9f5ff', fg: '#1f62b0', hi: '#0b2f5e', dim: '#6c9bd0', faint: '#c3dcf3', acc: '#23a043', warn: '#d8344a', glow: 'rgba(60,150,255,.22)' },
+    AERO:  { bg: '#d6e9fb', fg: '#1f62b0', hi: '#0b2f5e', dim: '#5f8fc6', faint: '#b0cdeb', acc: '#23a043', warn: '#d8344a', glow: 'rgba(60,150,255,.22)' },
   };
   // Colour roles. A cell stores a role, the theme turns it into a colour.
   const SIZES = { HUGE: 68, LARGE: 80, MEDIUM: 96, SMALL: 112 };
